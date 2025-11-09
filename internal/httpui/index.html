@@ -1,0 +1,590 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8" />
+    <title>SSH Docker Client</title>
+    <style>
+        body {
+            font-family: Consolas, Menlo, monospace;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+            background-color: #f3f3f3;
+        }
+        #sidebar {
+            width: 240px;
+            border-right: 1px solid #ccc;
+            padding: 8px;
+            box-sizing: border-box;
+            overflow-y: auto;
+            background-color: #ffffff;
+        }
+        #main {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            padding: 8px;
+            box-sizing: border-box;
+            overflow: hidden;
+        }
+        .host-item {
+            padding: 6px 8px;
+            cursor: pointer;
+            border-radius: 6px;
+            margin-bottom: 4px;
+            transition: background-color 0.15s ease, color 0.15s ease;
+            font-size: 13px;
+        }
+        .host-item:hover {
+            background-color: #e6f3ff;
+        }
+        .host-item.active {
+            background-color: #007acc;
+            color: #fff;
+        }
+        #gpu, #images, #containers {
+            margin-bottom: 8px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            padding: 6px;
+            overflow: auto;
+            background-color: #ffffff;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+        }
+        #gpu {
+            height: 12%;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+        #images {
+            height: 28%;
+        }
+        #containers {
+            height: 45%;
+        }
+        pre {
+            margin: 4px 0 0 0;
+            white-space: pre-wrap;
+            word-break: break-all;
+            font-size: 12px;
+        }
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            font-size: 12px;
+            table-layout: fixed;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 2px 4px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        th {
+            background-color: #f5f5f5;
+            position: relative;
+            user-select: none;
+        }
+        #status {
+            font-size: 12px;
+            color: #555;
+            border-top: 1px solid #ccc;
+            padding-top: 4px;
+        }
+        button {
+            font-size: 12px;
+            padding: 3px 8px;
+            margin: 0 2px;
+            border-radius: 4px;
+            border: 1px solid #007acc;
+            background-color: #007acc;
+            color: #ffffff;
+            cursor: pointer;
+            transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+        }
+        button:hover {
+            background-color: #0a84ff;
+            border-color: #0a84ff;
+            box-shadow: 0 0 4px rgba(0,122,204,0.4);
+        }
+        button:disabled {
+            opacity: 0.5;
+            cursor: default;
+            box-shadow: none;
+        }
+        .resizer {
+            position: absolute;
+            right: 0;
+            top: 0;
+            width: 6px;
+            height: 100%;
+            cursor: col-resize;
+            user-select: none;
+            z-index: 1;
+        }
+        .resizer::after {
+            content: "";
+            position: absolute;
+            left: 2px;
+            top: 20%;
+            bottom: 20%;
+            width: 2px;
+            background-color: rgba(0,0,0,0.15);
+        }
+        #headerTitle {
+            font-weight: bold;
+            margin-bottom: 8px;
+            font-size: 14px;
+        }
+
+        /* 悬浮框（模态框）样式 */
+        .hidden {
+            display: none;
+        }
+
+        /* 关键修复：当同时有 id 和 class=hidden 时，强制隐藏 */
+        #gpuModal.hidden {
+            display: none;
+        }
+
+        #gpuModal {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.4);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 999;
+        }
+
+        #gpuModalContent {
+            background: #ffffff;
+            border-radius: 8px;
+            max-width: 90%;
+            width: 90%;
+            max-height: 90vh;
+            height: 90vh;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+            padding: 8px;
+            box-sizing: border-box;
+        }
+        #gpuModalHeader {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 4px;
+        }
+        #gpuModalText {
+            flex: 1;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            padding: 4px;
+            margin-top: 4px;
+            overflow: auto;
+            font-size: 12px;
+            white-space: pre;
+            background: #fafafa;
+        }
+        #gpuSummary {
+            font-size: 12px;
+            color: #666;
+            margin-top: 4px;
+        }
+    </style>
+</head>
+<body>
+<div id="sidebar">
+    <div id="headerTitle">Hosts</div>
+    <div id="hostList"></div>
+</div>
+<div id="main">
+    <div id="gpu">
+        <div style="display:flex; align-items:center; justify-content:space-between;">
+            <strong>设备信息 (nvidia-smi / npu-smi info)</strong>
+            <button id="showGpuBtn">查看详情</button>
+        </div>
+        <div id="gpuSummary">尚未加载设备信息</div>
+    </div>
+
+    <div id="images">
+        <strong>镜像列表 (sudo docker images)</strong>
+        <div id="imagesTable"></div>
+    </div>
+
+    <div id="containers">
+        <div style="display:flex; align-items:center; justify-content:space-between;">
+            <strong>容器列表 (sudo docker ps -a)</strong>
+            <button id="refreshBtn">刷新当前主机</button>
+        </div>
+        <div id="containersTable" style="margin-top:4px;"></div>
+    </div>
+
+    <div id="status">就绪</div>
+</div>
+
+<!-- GPU 悬浮框 -->
+<div id="gpuModal" class="hidden">
+    <div id="gpuModalContent">
+        <div id="gpuModalHeader">
+            <span>设备信息详情</span>
+            <div>
+                <label style="font-size:12px; margin-right:8px;">
+                    <input type="checkbox" id="gpuModalAutoRefresh" checked />
+                    自动刷新
+                </label>
+                <button id="gpuModalCloseBtn">关闭</button>
+            </div>
+        </div>
+        <pre id="gpuModalText"></pre>
+    </div>
+</div>
+
+<script>
+    let hosts = [];
+    let activeIdx = -1;
+
+    const hostListEl = document.getElementById("hostList");
+    const imagesTableEl = document.getElementById("imagesTable");
+    const containersTableEl = document.getElementById("containersTable");
+    const statusEl = document.getElementById("status");
+    const refreshBtn = document.getElementById("refreshBtn");
+
+    const gpuSummaryEl = document.getElementById("gpuSummary");
+    const showGpuBtn = document.getElementById("showGpuBtn");
+    const gpuModalEl = document.getElementById("gpuModal");
+    const gpuModalTextEl = document.getElementById("gpuModalText");
+    const gpuModalCloseBtn = document.getElementById("gpuModalCloseBtn");
+    const gpuModalAutoRefreshEl = document.getElementById("gpuModalAutoRefresh");
+
+    // 缓存完整 GPU 输出
+    let gpuInfoCache = "";
+
+    refreshBtn.onclick = () => {
+        if (activeIdx >= 0) {
+            refreshHost(activeIdx);
+        }
+    };
+
+    showGpuBtn.onclick = () => {
+        openGpuModal();
+    };
+
+    gpuModalCloseBtn.onclick = () => {
+        closeGpuModal();
+    };
+
+    gpuModalEl.onclick = (e) => {
+        // 点击遮罩关闭
+        if (e.target === gpuModalEl) {
+            closeGpuModal();
+        }
+    };
+
+    function openGpuModal() {
+        gpuModalTextEl.textContent = gpuInfoCache || "(无输出或命令失败)";
+        gpuModalEl.classList.remove("hidden");
+    }
+
+    function closeGpuModal() {
+        gpuModalEl.classList.add("hidden");
+    }
+
+    function setStatus(text) {
+        const now = new Date().toLocaleTimeString();
+        statusEl.textContent = `[${now}] ${text}`;
+    }
+
+    function loadHosts() {
+        fetch("/api/hosts")
+            .then(r => r.json())
+            .then(data => {
+                hosts = data;
+                renderHostList();
+                if (hosts.length > 0) {
+                    setActiveHost(0);
+                }
+            })
+            .catch(err => {
+                setStatus("加载 hosts 失败: " + err);
+            });
+    }
+
+    function renderHostList() {
+        hostListEl.innerHTML = "";
+        hosts.forEach(h => {
+            const div = document.createElement("div");
+            div.className = "host-item" + (h.index === activeIdx ? " active" : "");
+            div.textContent = `${h.name} (${h.user}@${h.host}:${h.port})`;
+            div.onclick = () => setActiveHost(h.index);
+            hostListEl.appendChild(div);
+        });
+    }
+
+    function setActiveHost(idx) {
+        activeIdx = idx;
+        renderHostList();
+        setStatus("正在刷新主机 " + hosts[idx].name + " ...");
+        refreshHost(idx);
+    }
+
+    // 手动刷新：全量（GPU + images + containers）
+    function refreshHost(idx) {
+        const prevImgWidths = captureColumnWidths(document.getElementById("imagesTableInner"));
+        const prevContWidths = captureColumnWidths(document.getElementById("containersTableInner"));
+
+        fetch("/api/refresh?idx=" + idx)
+            .then(r => r.json())
+            .then(data => {
+                if (!data.ok) {
+                    setStatus("刷新失败: " + data.error);
+                    gpuInfoCache = "";
+                    gpuSummaryEl.textContent = "(无输出或命令失败)";
+                    imagesTableEl.innerHTML = "";
+                    containersTableEl.innerHTML = "";
+                    return;
+                }
+                setStatus("主机 " + data.hostName + " 刷新完成");
+
+                // GPU
+                applyGpuText(data.gpuInfo);
+
+                // images
+                renderImages(data.images, prevImgWidths);
+
+                // containers
+                renderContainers(data.containers, prevContWidths);
+            })
+            .catch(err => {
+                setStatus("刷新失败: " + err);
+            });
+    }
+
+    function applyGpuText(gpuInfo) {
+        gpuInfoCache = gpuInfo || "";
+        if (!gpuInfoCache) {
+            gpuSummaryEl.textContent = "(无输出或命令失败)";
+        } else {
+            const lines = gpuInfoCache.split("\n");
+            gpuSummaryEl.textContent = `已加载设备信息，共 ${lines.length} 行，点击“查看详情”查看完整 nvidia-smi / npu-smi 输出`;
+        }
+
+        // 如果弹窗是打开的，并且勾选了“自动刷新”，就更新弹窗内容
+        if (!gpuModalEl.classList.contains("hidden") && gpuModalAutoRefreshEl.checked) {
+            gpuModalTextEl.textContent = gpuInfoCache || "(无输出或命令失败)";
+        }
+    }
+
+    // 自动刷新：只刷 GPU（每 5 秒）
+    function refreshGpuOnly() {
+        if (activeIdx < 0) return;
+        fetch("/api/gpu?idx=" + activeIdx)
+            .then(r => r.json())
+            .then(data => {
+                if (!data.ok) {
+                    setStatus("GPU 自动刷新失败: " + data.error);
+                    return;
+                }
+                applyGpuText(data.gpuInfo);
+                // 不改 status，避免一直闪
+            })
+            .catch(err => {
+                setStatus("GPU 自动刷新失败: " + err);
+            });
+    }
+    setInterval(refreshGpuOnly, 5000);
+
+    function renderImages(images, prevWidths) {
+        if (!images || images.length === 0) {
+            imagesTableEl.innerHTML = "<div>(没有镜像)</div>";
+            return;
+        }
+        const colors = ["#ffdce0", "#dcffe4", "#fffbdd", "#d1eaff", "#e2d5ff", "#ffe2ff"];
+        const colorById = {};
+        let colorIdx = 0;
+
+        let html = `<table id="imagesTableInner"><tr>
+        <th style="width:40px;">#</th>
+        <th style="width:180px;">Repository</th>
+        <th style="width:120px;">Tag</th>
+        <th style="width:160px;">Image ID</th>
+        <th style="width:120px;">Created</th>
+        <th style="width:80px;">Size</th>
+      </tr>`;
+
+        images.forEach((img, i) => {
+            const id = img.ImageID || img.imageID || "";
+            if (id && !colorById[id]) {
+                colorById[id] = colors[colorIdx % colors.length];
+                colorIdx++;
+            }
+            const bg = id ? colorById[id] : "#fff";
+            html += `<tr style="background-color:${bg};">
+          <td>${i + 1}</td>
+          <td>${escapeHtml(img.Repository || img.repository || "")}</td>
+          <td>${escapeHtml(img.Tag || img.tag || "")}</td>
+          <td>${escapeHtml(id)}</td>
+          <td>${escapeHtml(img.Created || img.created || "")}</td>
+          <td>${escapeHtml(img.Size || img.size || "")}</td>
+        </tr>`;
+        });
+        html += "</table>";
+        imagesTableEl.innerHTML = html;
+
+        const table = document.getElementById("imagesTableInner");
+        applyColumnWidths(table, prevWidths);
+        makeTableResizable(table);
+    }
+
+    function renderContainers(containers, prevWidths) {
+        if (!containers || containers.length === 0) {
+            containersTableEl.innerHTML = "<div>(没有容器)</div>";
+            return;
+        }
+        let html = `<table id="containersTableInner"><tr>
+        <th style="width:40px;">#</th>
+        <th style="width:120px;">ID</th>
+        <th style="width:160px;">Names</th>
+        <th style="width:200px;">Image</th>
+        <th style="width:160px;">Status</th>
+        <th style="width:160px;">Ports</th>
+        <th style="width:160px;">操作</th>
+      </tr>`;
+
+        containers.forEach((c, idx) => {
+            const names = (c.Names || c.names || []).join(", ");
+            const id = c.ContainerID || c.containerID || "";
+            const image = c.Image || c.image || "";
+            const status = c.Status || c.status || "";
+            const ports = c.Ports || c.ports || "";
+            const execCmd = c.ExecCmd || c.execCmd || "";
+            const restartCmd = c.RestartCmd || c.restartCmd || "";
+
+            html += `<tr>
+          <td>${idx + 1}</td>
+          <td>${escapeHtml(id)}</td>
+          <td>${escapeHtml(names)}</td>
+          <td>${escapeHtml(image)}</td>
+          <td>${escapeHtml(status)}</td>
+          <td>${escapeHtml(ports)}</td>
+          <td>
+            <button onclick="copyText('${escapeAttr(execCmd)}')">复制 exec</button>
+            <button onclick="copyText('${escapeAttr(restartCmd)}')">复制 restart</button>
+          </td>
+        </tr>`;
+        });
+        html += "</table>";
+        containersTableEl.innerHTML = html;
+
+        const table = document.getElementById("containersTableInner");
+        applyColumnWidths(table, prevWidths);
+        makeTableResizable(table);
+    }
+
+    function copyText(text) {
+        if (!text) {
+            setStatus("没有可复制的命令");
+            return;
+        }
+        navigator.clipboard.writeText(text)
+            .then(() => {
+                setStatus("已复制命令: " + text);
+            })
+            .catch(err => {
+                setStatus("复制失败: " + err);
+            });
+    }
+
+    function escapeHtml(s) {
+        return String(s)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;");
+    }
+
+    function escapeAttr(s) {
+        return String(s)
+            .replace(/\\/g, "\\\\")
+            .replace(/'/g, "\\'");
+    }
+
+    function captureColumnWidths(table) {
+        if (!table) return null;
+        const ths = table.getElementsByTagName("th");
+        const widths = [];
+        for (let i = 0; i < ths.length; i++) {
+            widths.push(ths[i].offsetWidth);
+        }
+        return widths;
+    }
+
+    function applyColumnWidths(table, widths) {
+        if (!table || !widths) return;
+        const ths = table.getElementsByTagName("th");
+        for (let i = 0; i < ths.length && i < widths.length; i++) {
+            if (widths[i] > 0) {
+                ths[i].style.width = widths[i] + "px";
+            }
+        }
+    }
+
+    function makeTableResizable(table) {
+        if (!table) return;
+        const ths = table.getElementsByTagName("th");
+
+        for (let i = 0; i < ths.length; i++) {
+            const th = ths[i];
+            if (th.querySelector(".resizer")) continue;
+
+            const resizer = document.createElement("div");
+            resizer.className = "resizer";
+            th.appendChild(resizer);
+
+            let startX, startWidth;
+            let frameId = null;
+
+            resizer.addEventListener("mousedown", (e) => {
+                e.preventDefault();
+                startX = e.pageX;
+                startWidth = th.offsetWidth;
+
+                document.body.style.userSelect = "none";
+                document.body.style.cursor = "col-resize";
+
+                const minWidth = 40;
+                const maxWidth = 600;
+
+                function onMouseMove(e2) {
+                    if (frameId) cancelAnimationFrame(frameId);
+                    frameId = requestAnimationFrame(() => {
+                        const delta = e2.pageX - startX;
+                        let newWidth = startWidth + delta;
+                        if (newWidth < minWidth) newWidth = minWidth;
+                        if (newWidth > maxWidth) newWidth = maxWidth;
+                        th.style.width = newWidth + "px";
+                    });
+                }
+
+                function onMouseUp() {
+                    if (frameId) cancelAnimationFrame(frameId);
+                    document.body.style.userSelect = "";
+                    document.body.style.cursor = "";
+                    document.removeEventListener("mousemove", onMouseMove);
+                    document.removeEventListener("mouseup", onMouseUp);
+                }
+
+                document.addEventListener("mousemove", onMouseMove);
+                document.addEventListener("mouseup", onMouseUp);
+            });
+        }
+    }
+
+    loadHosts();
+</script>
+</body>
+</html>

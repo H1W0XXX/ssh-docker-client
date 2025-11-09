@@ -1,0 +1,16 @@
+- name: "qujing1"
+  host: "192.168.111.10"
+  port: 22
+  user: "qujing"
+  auth: "private_key"
+  keyPath: 'C:\Users\Administrator\.ssh\id_ed25519'
+
+
+- name: "zkyd46"
+  host: "192.168.111.19"
+  port: 22
+  user: "zkyd"
+  auth: "private_key"
+  keyPath: 'C:\Users\Administrator\.ssh\id_ed25519'
+
+
