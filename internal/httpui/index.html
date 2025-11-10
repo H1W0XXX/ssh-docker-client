@@ -453,17 +453,22 @@
         <th style="width:200px;">Image</th>
         <th style="width:160px;">Status</th>
         <th style="width:160px;">Ports</th>
-        <th style="width:160px;">操作</th>
+        <th style="width:200px;">操作</th>
       </tr>`;
 
         containers.forEach((c, idx) => {
-            const names = (c.Names || c.names || []).join(", ");
+            const rawNames = c.Names || c.names || [];
+            const namesArr = Array.isArray(rawNames) ? rawNames : (rawNames ? [rawNames] : []);
+            const names = namesArr.join(", ");
             const id = c.ContainerID || c.containerID || "";
             const image = c.Image || c.image || "";
             const status = c.Status || c.status || "";
             const ports = c.Ports || c.ports || "";
             const execCmd = c.ExecCmd || c.execCmd || "";
             const restartCmd = c.RestartCmd || c.restartCmd || "";
+            const inspectTarget = namesArr.length > 0 ? namesArr[0] : id;
+            const inspectCmd = inspectTarget ? `sudo docker inspect ${inspectTarget}` : "";
+            const logsCmd = inspectTarget ? `sudo docker logs --tail 200 -f ${inspectTarget}` : "";
 
             html += `<tr>
           <td>${idx + 1}</td>
@@ -475,6 +480,8 @@
           <td>
             <button onclick="copyText('${escapeAttr(execCmd)}')">复制 exec</button>
             <button onclick="copyText('${escapeAttr(restartCmd)}')">复制 restart</button>
+            <button onclick="copyText('${escapeAttr(inspectCmd)}')">复制 inspect</button>
+            <button onclick="copyText('${escapeAttr(logsCmd)}')">复制 logs</button>
           </td>
         </tr>`;
         });
